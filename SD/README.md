@@ -11,3 +11,4 @@
 | [Lab 3](./lab-3/README.md) | Draw the Dashboard boundary |
 | [Lab 4](./lab-4/README.md) | Scale the Dashboard read path |
 | [Lab 5](./lab-5/README.md) | Model the Dashboard and define its API |
+| [Lab 6](./lab-6/README.md) | Write the Dashboard design documents |
