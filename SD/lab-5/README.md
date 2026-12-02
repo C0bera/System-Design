@@ -29,9 +29,8 @@ All prices are in USD. "Rejected" means that the Market Data Collector does not 
 
 | Field | Meaning | Example | Missing value |
 | ----- | ------- | ------- | ------------- |
-| `stock_id` | Internal ID; it stays the same when the symbol changes | `104` | Never missing; set by the Collector |
+| `stock_id` | Internal ID | `104` | Never missing; set by the Collector |
 | `symbol` | Ticker from the provider symbol files | `AAPL` | Rejected |
-| `figi` | Global identifier; the Collector uses it to match a renamed symbol | `BBG000B9XRY4` | `null`; matching then uses `symbol` |
 | `name` | Security name from the symbol files | `Apple Inc. - Common Stock` | Rejected |
 | `security_type` | `stock` or `etf` | `stock` | Rejected |
 | `exchange` | Primary listing exchange | `nasdaq` | Rejected |
@@ -39,7 +38,6 @@ All prices are in USD. "Rejected" means that the Market Data Collector does not 
 | `industry` | GICS industry | `Technology Hardware, Storage & Peripherals` | `null` when `sector` is `null` |
 | `listed_on` | First listing date | `1980-12-12` | `null`; the API returns `null` |
 | `delisted_on` | Date the listing ended | `null` | `null` while listed |
-| `reference_updated_at` | Time of the last reference sync that changed the record | `2026-11-10T11:00:00Z` | Never missing |
 
 #### LatestPrice
 
@@ -136,7 +134,6 @@ erDiagram
     STOCK {
         id stock_id PK
         text symbol UK "unique among listed Stocks"
-        text figi
         text name
         enum security_type
         enum exchange
@@ -144,7 +141,6 @@ erDiagram
         text industry
         date listed_on
         date delisted_on
-        time reference_updated_at
     }
     LATEST_PRICE {
         id stock_id PK, FK
@@ -233,16 +229,7 @@ Stored fields are snake_case and API fields are camelCase; the server maps betwe
 | Overview losers | Same, `changePercent < 0` | `changePercent` low to high, then `symbol` | 10 |
 | Overview most active | Listed; `priceState` is not `unavailable` | `day_volume` high to low, then `symbol` | 10 |
 
-Relative volume finds Stocks that trade much more than usual. Raw volume always puts the same large companies first, and Overview "most active" already shows that list. Early in the session every ratio is low because the day is not complete, but all Stocks are measured at the same point in the day, so the order holds. The 1,000,000-share floor removes thin Stocks where a few trades can double the ratio. Trending is cached like Overview (Lab 4): key `trending:us-market`, `EX 60`.
-
-### Changes to Labs 1-4
-
-| Earlier decision | Lab 5 change |
-| ---------------- | ------------ |
-| Lab 3: the User Data Store keeps Users; IdentityService reads User records | The User is an external identity. IdentityService verifies the access token; `sub` is the owner ID. |
-| Lab 2: the latest price record stores a state | The state is derived at read time, because it changes with the clock |
-| Lab 2: History uses daily and 5-minute bars | This lab models daily bars only (brief scope). 5-minute bars stay for a later lab. |
-| No Watchlist size limit | A Watchlist holds at most 100 Stocks |
+Relative volume finds Stocks that trade much more than usual. Raw volume always puts the same large companies first, and Overview "most active" already shows that list. Early in the session every ratio is low because the day is not complete, but all Stocks are measured at the same point in the day, so the order holds. The 1,000,000-share floor removes thin Stocks where a few trades can double the ratio.
 
 ---
 
@@ -294,14 +281,14 @@ The body of `POST /v1/watchlist/items` accepts only `symbol`. The input model ha
 }
 ```
 
-| Status | Meaning | Codes |
-| ------ | ------- | ----- |
-| `400` | Invalid input | `invalid_json`, `missing_field`, `unknown_field`, `invalid_symbol`, `invalid_query`, `invalid_type`, `invalid_exchange`, `invalid_sector`, `invalid_limit`, `invalid_cursor`, `invalid_range`, `unsupported_symbol`, `stock_delisted` |
-| `401` | Missing, invalid, or expired token | `authentication_required` |
-| `404` | No such Stock, or the Stock is not on the caller's Watchlist | `stock_not_found`, `not_on_watchlist` |
-| `409` | The add conflicts with the Watchlist state | `already_on_watchlist`, `watchlist_full` |
-| `429` | Rate limit reached; `Retry-After` header | `rate_limited` |
-| `503` | A store is unavailable, or CON-2 cannot be guaranteed | `market_data_unavailable`, `watchlist_unavailable` |
+| Status | Meaning |
+| ------ | ------- |
+| `400` | Invalid input; the codes are in the table of operations below |
+| `401` | Missing, invalid, or expired token: `authentication_required` |
+| `404` | No such Stock, or the Stock is not on the caller's Watchlist; the codes are below |
+| `409` | The add conflicts with the Watchlist state: `already_on_watchlist`, `watchlist_full` |
+| `429` | Rate limit reached; `Retry-After` header: `rate_limited` |
+| `503` | A store is unavailable, or CON-2 cannot be guaranteed: `market_data_unavailable`, `watchlist_unavailable` |
 
 A stale or missing price is not an error: `GET /v1/stocks/{symbol}/price` returns `200` with `priceState: unavailable`. A `503` means the server could not read the store at all.
 
@@ -481,21 +468,19 @@ The Lab 3 rules still apply. The API reports success only after the User Data St
 | `DELETE /v1/watchlist/items/sofi` | `204` |
 | Same request again | `404 not_on_watchlist` |
 
-After an unknown outcome (timeout), the client reads the item before it repeats the change. A `404 not_on_watchlist` on a repeated `DELETE` means the first `DELETE` succeeded.
-
 ### Shared API policies
 
-1. **Version.** The major version is in the path: `/v1`. Compatible change: add an optional response field, for example `marketCap` in StockDetail; clients ignore unknown fields. Breaking change: change `price` from a decimal string to a JSON number. That change needs `/v2`, while `/v1` stays available until measured `/v1` use stops. A new `priceState` value needs a documented fallback; clients treat an unknown value as `unavailable`.
-2. **Authentication.** OAuth 2.0 / OIDC access token (JWT) from the external identity provider, sent as `Authorization: Bearer`. IdentityService checks the signature, issuer, audience, and expiry on every request. The API has no sign-in endpoints. Every Watchlist operation selects the Watchlist by the token `sub` only. Another User's item gives the same `404` as a missing item, so the API does not show that it exists. Watchlist responses have `Cache-Control: no-store`.
+1. **Version.** The major version is in the path: `/v1`. Compatible change: add an optional response field, for example `marketCap` in StockDetail; clients ignore unknown fields. Breaking change: change `price` from a decimal string to a JSON number. That change needs `/v2`.
+2. **Authentication.** OAuth 2.0 / OIDC access token (JWT) from the external identity provider, sent as `Authorization: Bearer`. IdentityService checks the signature, issuer, audience, and expiry on every request. The API has no sign-in endpoints. Every Watchlist operation selects the Watchlist by the token `sub` only. Another User's item gives the same `404` as a missing item, so the API does not show that it exists.
 3. **Pagination and rate limits.**
    - Cursor lists (`/v1/stocks`, `/v1/watchlist/items`): `limit` 1-50, default 20. Each list has a stable order with a tie-breaker. Filters are applied before `limit`. `nextCursor: null` means the end. An empty list is `200`. A cursor is valid only with the filters that made it; other filters return `400 invalid_cursor`. Ownership is checked on every page.
    - Bounded lists have no cursor: trending (max 50) and history (max 5 years, about 1,260 bars).
-   - Rate limits per User (token `sub`): 10 market-data requests per second (the Mobile App needs about 1 per second, Lab 2) and 30 Watchlist changes per minute. Above the limit the API returns `429` and `Retry-After` in seconds.
+   - Rate limits apply per User (token `sub`). Above the limit, the API returns `429` and `Retry-After` in seconds.
    - Client handling of `429`: wait for `Retry-After`, and send no other request to the same operation during the wait. Without the header, wait 1 s, 2 s, 4 s, up to 30 s, with random jitter. Stop price polling during the wait. The UI keeps the last price only while its label is still valid (`providerTime` + 20 min). After that time, the UI shows "Price unavailable." A `POST` after `429` is safe to repeat, because the server did not process the first one.
 
 ### Market Data Collector integrations
 
-The Collector is a server process that calls the Market Data Provider with server credentials; the Mobile App never calls these integrations. The Lab 3 retry rules apply: up to 2 retries 3 s apart after a timeout or server error, and no immediate retry after a rate limit. Each run writes one SyncRun, plus one SyncRejection per rejected record. The Lab 4 Redis and L1 copies have no client endpoints either.
+The Collector is a server process that calls the Market Data Provider with server credentials; the Mobile App never calls these integrations. The Lab 3 retry rules apply: up to 2 retries 3 s apart after a timeout or server error, and no immediate retry after a rate limit. Each run writes one SyncRun, plus one SyncRejection per rejected record.
 
 | Integration | Trigger | Collector requests | Writes |
 | ----------- | ------- | ------------------ | ------ |
@@ -571,7 +556,7 @@ Every request goes to `https://api.dashboard.example` with `Authorization: Beare
 
 | Order | Screen | Request | Result in this flow |
 | ----- | ------ | ------- | ------------------- |
-| 1 | Trending | `GET /v1/stocks/trending?limit=20` | `200`, PLTR is rank 1 |
+| 1 | Trending | `GET /v1/stocks/trending?limit=20` | `200`, 7 Stocks, PLTR is rank 1 |
 | 2 | Stock detail | `GET /v1/stocks/PLTR` | `200`, reference data |
 | 3 | Stock detail | `GET /v1/stocks/PLTR/price`, then every 1 s while the screen is open | `200`, `delayed` |
 | 4 | Stock detail | `GET /v1/stocks/PLTR/history?range=3m` | `200`, daily bars |
@@ -582,7 +567,7 @@ Requests 2-5 start together when the User opens the Stock. Each part of the scre
 
 #### 1. Trending
 
-The response is the trending example in Section 2.
+The stub ranks 7 Stocks: PLTR, INTC, NVDA, AAPL, SPY, MSFT, XOM. Each row has the shape of the trending example in Section 2, which shows the first two rows (`limit=2`).
 
 ```http
 GET /v1/stocks/trending?limit=20 HTTP/1.1
@@ -629,22 +614,22 @@ GET /v1/stocks/PLTR/price HTTP/1.1
 
 #### 4. History
 
-Prices are split-adjusted. The stub stores bars only for AAPL (three of them), so the example uses AAPL; PLTR gets the same response shape.
+Prices are split-adjusted. The stub stores only the last three bars, so this `3m` response is shorter than a real one.
 
 ```http
-GET /v1/stocks/AAPL/history?range=1m HTTP/1.1
+GET /v1/stocks/PLTR/history?range=3m HTTP/1.1
 ```
 
 ```json
 {
-  "symbol": "AAPL",
-  "range": "1m",
+  "symbol": "PLTR",
+  "range": "3m",
   "adjusted": true,
   "currency": "USD",
   "bars": [
-    { "date": "2026-11-05", "open": "226.10", "high": "228.40", "low": "225.30", "close": "227.90", "volume": 48200000 },
-    { "date": "2026-11-06", "open": "227.80", "high": "229.10", "low": "226.20", "close": "226.85", "volume": 45900000 },
-    { "date": "2026-11-09", "open": "226.90", "high": "228.75", "low": "226.10", "close": "227.50", "volume": 41300000 }
+    { "date": "2026-11-05", "open": "166.20", "high": "170.85", "low": "165.40", "close": "169.70", "volume": 47100000 },
+    { "date": "2026-11-06", "open": "169.90", "high": "172.30", "low": "167.80", "close": "168.45", "volume": 42600000 },
+    { "date": "2026-11-09", "open": "168.80", "high": "172.10", "low": "168.05", "close": "171.25", "volume": 39800000 }
   ]
 }
 ```

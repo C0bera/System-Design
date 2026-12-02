@@ -449,7 +449,7 @@ def get_stock_history(
     range: Annotated[HistoryRange, Query(description="Bounded by 5 years of retained daily bars")] = HistoryRange.one_year,
 ) -> PriceHistory:
     """At most about 1,260 bars (5y), so the response has no pagination.
-    STUB: returns the few stored bars for AAPL and no splits apply."""
+    STUB: returns the few stored bars for AAPL and PLTR, for any range, and no splits apply."""
     s = find_stock(symbol)
     bars = [DailyBar(date=d, open=o, high=h, low=lo, close=c, volume=v)
             for d, o, h, lo, c, v in db.DAILY_BARS.get(s["symbol"], [])]

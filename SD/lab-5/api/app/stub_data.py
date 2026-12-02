@@ -49,13 +49,18 @@ STOCKS = {
     ]
 }
 
-# daily_bar (raw, before split adjustment): three recent bars for AAPL only.
+# daily_bar (raw, before split adjustment): three recent bars for AAPL and PLTR only.
 DAILY_BARS = {
     "AAPL": [
         (date(2026, 11, 5), "226.10", "228.40", "225.30", "227.90", 48_200_000),
         (date(2026, 11, 6), "227.80", "229.10", "226.20", "226.85", 45_900_000),
         (date(2026, 11, 9), "226.90", "228.75", "226.10", "227.50", 41_300_000),
-    ]
+    ],
+    "PLTR": [
+        (date(2026, 11, 5), "166.20", "170.85", "165.40", "169.70", 47_100_000),
+        (date(2026, 11, 6), "169.90", "172.30", "167.80", "168.45", 42_600_000),
+        (date(2026, 11, 9), "168.80", "172.10", "168.05", "171.25", 39_800_000),
+    ],
 }
 
 # watchlist + watchlist_item, keyed by owner_user_id (the token subject).

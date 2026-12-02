@@ -558,7 +558,7 @@ paths:
       summary: Daily price history, split-adjusted
       description: 'At most about 1,260 bars (5y), so the response has no pagination.
 
-        STUB: returns the few stored bars for AAPL and no splits apply.'
+        STUB: returns the few stored bars for AAPL and PLTR, for any range, and no splits apply.'
       operationId: getStockHistory
       security:
       - bearerAuth: []
